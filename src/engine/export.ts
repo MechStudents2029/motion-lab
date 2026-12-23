@@ -97,6 +97,33 @@ export function generateLinearEasing(p: SpringParams, opts: LinearOptions = {}):
   const pts = springProgressCurve(p, duration, hz);
   const idx = douglasPeucker(pts, tolerance);
 
+  // Douglas–Peucker bounds perpendicular distance, not vertical deviation in progress.
+  // Refine adaptively: while any segment's worst vertical deviation exceeds the
+  // tolerance, insert that sample as a new stop.
+  const devAt = (i: number, ia: number, ib: number): number => {
+    const a = pts[ia]!;
+    const b = pts[ib]!;
+    const u = b.t === a.t ? 0 : (pts[i]!.t - a.t) / (b.t - a.t);
+    return Math.abs(a.p + (b.p - a.p) * u - pts[i]!.p);
+  };
+  for (let guard = 0; guard < pts.length; guard++) {
+    let worst = tolerance;
+    let worstIdx = -1;
+    let insertAt = -1;
+    for (let s = 0; s < idx.length - 1; s++) {
+      for (let i = idx[s]! + 1; i < idx[s + 1]!; i++) {
+        const d = devAt(i, idx[s]!, idx[s + 1]!);
+        if (d > worst) {
+          worst = d;
+          worstIdx = i;
+          insertAt = s + 1;
+        }
+      }
+    }
+    if (worstIdx === -1) break;
+    idx.splice(insertAt, 0, worstIdx);
+  }
+
   // Max deviation: compare every dense sample to the linear interpolation between kept stops (in time).
   let maxError = 0;
   let seg = 0;

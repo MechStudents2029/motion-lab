@@ -34,6 +34,14 @@ describe("CSS linear() generator", () => {
     expect(tight.maxError).toBeLessThan(loose.maxError);
     expect(loose.maxError).toBeLessThan(0.2);
   });
+  it("keeps max deviation within the requested tolerance for every preset", () => {
+    for (const preset of PRESETS) {
+      for (const tolerance of [0.001, 0.002, 0.01]) {
+        const e = generateLinearEasing(preset.params, { tolerance });
+        expect(e.maxError).toBeLessThanOrEqual(tolerance);
+      }
+    }
+  });
   it("Douglas–Peucker keeps collinear points as endpoints only", () => {
     const pts = Array.from({ length: 11 }, (_, i) => ({ t: i / 10, p: i / 10 }));
     expect(douglasPeucker(pts, 1e-6)).toEqual([0, 10]);
