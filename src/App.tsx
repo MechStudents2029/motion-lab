@@ -12,10 +12,19 @@ import {
 } from "./engine/spring";
 import { PRESETS } from "./engine/presets";
 import { generateConfigSnippet, generateLinearEasing, generateWAAPISnippet } from "./engine/export";
+import DragThrowLab from "./components/DragThrowLab";
+import FlipLayoutLab from "./components/FlipLayoutLab";
 
 type Theme = "light" | "dark";
 type Mode = "physical" | "perceptual";
 type ExportTab = "css" | "waapi" | "config";
+type StudioTab = "oscillator" | "throw" | "flip";
+
+const STUDIO_TABS: ReadonlyArray<[StudioTab, string]> = [
+  ["oscillator", "Oscillator"],
+  ["throw", "Drag & Throw"],
+  ["flip", "Shared FLIP"],
+];
 
 const START = 0;
 const END = 1;
@@ -28,6 +37,7 @@ function fmt(n: number, d = 3): string {
 export default function App() {
   const [theme, setTheme] = useState<Theme>("light");
   const [params, setParams] = useState<SpringParams>({ ...PRESETS[0]!.params });
+  const [studio, setStudio] = useState<StudioTab>("oscillator");
   const [presetId, setPresetId] = useState<string | null>(PRESETS[0]!.id);
   const [mode, setMode] = useState<Mode>("physical");
   const [impulse, setImpulse] = useState(0);
@@ -147,7 +157,7 @@ export default function App() {
     <div className="shell">
       <header className="topbar">
         <div className="brand">
-          <span className="eyebrow">motion-lab · v0.1.0 · closed-form oscillator</span>
+          <span className="eyebrow">motion-lab · v0.2.0 · springs, gestures &amp; FLIP</span>
           <h1>Spring physics <span>studio</span></h1>
         </div>
         <div className="topbar-actions">
@@ -157,7 +167,23 @@ export default function App() {
         </div>
       </header>
 
-      <main className="grid">
+      <div className="studio-switch">
+        <div className="studio-tabs" aria-label="Studio mode">
+          {STUDIO_TABS.map(([id, label], i) => (
+            <button
+              key={id}
+              id={`studio-tab-${id}`}
+              className="studio-tab"
+              aria-pressed={studio === id}
+              onClick={() => setStudio(id)}
+            >
+              <span className="num studio-tab-index">0{i + 1}</span> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <main className="grid" id="studio-panel-oscillator" hidden={studio !== "oscillator"}>
         <div className="col">
           <section className="panel" aria-label="Spring stage">
             <div className="panel-head">
@@ -220,47 +246,54 @@ export default function App() {
         </div>
 
         <div className="col">
-          <section className="panel" aria-label="Parameters">
-            <div className="panel-head">
-              <span className="panel-title">Parameters</span>
-              <div className="seg">
-                <button aria-pressed={mode === "physical"} onClick={() => setMode("physical")}>Physical</button>
-                <button aria-pressed={mode === "perceptual"} onClick={() => setMode("perceptual")}>Perceptual</button>
-              </div>
-            </div>
-            <div className="panel-body">
-              {mode === "physical" ? (
-                <>
-                  <Slider id="k" label="Stiffness k" min={10} max={1200} step={1} value={params.stiffness} onChange={(v) => setPhysical({ stiffness: v })} />
-                  <Slider id="c" label="Damping c" min={0} max={120} step={0.5} value={params.damping} onChange={(v) => setPhysical({ damping: v })} />
-                  <Slider id="m" label="Mass m" min={0.2} max={5} step={0.05} value={params.mass} onChange={(v) => setPhysical({ mass: v })} />
-                </>
-              ) : (
-                <>
-                  <Slider id="resp" label="Response" min={0.1} max={2} step={0.01} value={perceptual.response} onChange={(v) => setPerceptual({ response: v })} digits={2} suffix=" s" />
-                  <Slider id="df" label="Damping ratio" min={0} max={2.5} step={0.01} value={perceptual.dampingFraction} onChange={(v) => setPerceptual({ dampingFraction: v })} digits={2} />
-                  <Slider id="m2" label="Mass m" min={0.2} max={5} step={0.05} value={params.mass} onChange={(v) => setPhysical({ mass: v })} />
-                </>
-              )}
-              <div className="derived">
-                <div><span>ω0</span><b className="num">{fmt(derived.omega0, 2)}</b></div>
-                <div><span>ζ</span><b className="num">{fmt(derived.zeta, 3)}</b></div>
-                <div><span>response</span><b className="num">{fmt(perceptual.response, 3)} s</b></div>
-              </div>
-              <div className="pills" role="group" aria-label="Presets">
-                {PRESETS.map((p) => (
-                  <button key={p.id} className="pill" aria-pressed={presetId === p.id} onClick={() => { setParams({ ...p.params }); setPresetId(p.id); }}>
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-              <p className="preset-note">
-                {preset ? (<><b>{preset.name}.</b> {preset.description} Typical uses: {preset.useCases.join(", ").toLowerCase()}.</>) : "Custom parameters."}
-              </p>
-            </div>
-          </section>
+          <ParametersPanel
+            mode={mode}
+            setMode={setMode}
+            params={params}
+            setParams={setParams}
+            presetId={presetId}
+            setPresetId={setPresetId}
+            perceptual={perceptual}
+            derived={derived}
+            preset={preset}
+            setPhysical={setPhysical}
+            setPerceptual={setPerceptual}
+            idPrefix=""
+          />
         </div>
       </main>
+      {studio !== "oscillator" && (
+        <main className="grid" id={`studio-panel-${studio}`}>
+          {studio === "throw" ? <DragThrowLab params={params} /> : <FlipLayoutLab params={params} />}
+          <div className="col">
+            <ParametersPanel
+              mode={mode}
+              setMode={setMode}
+              params={params}
+              setParams={setParams}
+              presetId={presetId}
+              setPresetId={setPresetId}
+              perceptual={perceptual}
+              derived={derived}
+              preset={preset}
+              setPhysical={setPhysical}
+              setPerceptual={setPerceptual}
+              idPrefix={`${studio}-`}
+            />
+            <section className="panel" aria-label="Shared spring">
+              <div className="panel-head">
+                <span className="panel-title">Shared spring</span>
+              </div>
+              <div className="panel-body">
+                <p className="preset-note" style={{ marginTop: 0 }}>
+                  These parameters are shared with the Oscillator tab. Changing stiffness, damping, mass or a preset here immediately changes
+                  {studio === "throw" ? " how throws spring into their target" : " how cards morph between layouts"}.
+                </p>
+              </div>
+            </section>
+          </div>
+        </main>
+      )}
 
       <footer className="footer">
         <span>m·x″ + c·x′ + k·(x − target) = 0</span>
@@ -372,5 +405,65 @@ function Inspector({ analysis, live, params, impulse, regime, regimeClass }: {
         </div>
       </div>
     </section>
+  );
+}
+
+interface ParametersPanelProps {
+  mode: Mode;
+  setMode: (m: Mode) => void;
+  params: SpringParams;
+  setParams: (p: SpringParams) => void;
+  presetId: string | null;
+  setPresetId: (id: string | null) => void;
+  perceptual: { response: number; dampingFraction: number };
+  derived: ReturnType<typeof derive>;
+  preset: (typeof PRESETS)[number] | undefined;
+  setPhysical: (patch: Partial<SpringParams>) => void;
+  setPerceptual: (patch: { response?: number; dampingFraction?: number }) => void;
+  idPrefix: string;
+}
+
+function ParametersPanel(props: ParametersPanelProps) {
+  const { mode, setMode, params, setParams, presetId, setPresetId, perceptual, derived, preset, setPhysical, setPerceptual, idPrefix } = props;
+  return (
+    <section className="panel" aria-label="Parameters">
+            <div className="panel-head">
+              <span className="panel-title">Parameters</span>
+              <div className="seg">
+                <button aria-pressed={mode === "physical"} onClick={() => setMode("physical")}>Physical</button>
+                <button aria-pressed={mode === "perceptual"} onClick={() => setMode("perceptual")}>Perceptual</button>
+              </div>
+            </div>
+            <div className="panel-body">
+              {mode === "physical" ? (
+                <>
+                  <Slider id={`${idPrefix}k`} label="Stiffness k" min={10} max={1200} step={1} value={params.stiffness} onChange={(v) => setPhysical({ stiffness: v })} />
+                  <Slider id={`${idPrefix}c`} label="Damping c" min={0} max={120} step={0.5} value={params.damping} onChange={(v) => setPhysical({ damping: v })} />
+                  <Slider id={`${idPrefix}m`} label="Mass m" min={0.2} max={5} step={0.05} value={params.mass} onChange={(v) => setPhysical({ mass: v })} />
+                </>
+              ) : (
+                <>
+                  <Slider id={`${idPrefix}resp`} label="Response" min={0.1} max={2} step={0.01} value={perceptual.response} onChange={(v) => setPerceptual({ response: v })} digits={2} suffix=" s" />
+                  <Slider id={`${idPrefix}df`} label="Damping ratio" min={0} max={2.5} step={0.01} value={perceptual.dampingFraction} onChange={(v) => setPerceptual({ dampingFraction: v })} digits={2} />
+                  <Slider id={`${idPrefix}m2`} label="Mass m" min={0.2} max={5} step={0.05} value={params.mass} onChange={(v) => setPhysical({ mass: v })} />
+                </>
+              )}
+              <div className="derived">
+                <div><span>ω0</span><b className="num">{fmt(derived.omega0, 2)}</b></div>
+                <div><span>ζ</span><b className="num">{fmt(derived.zeta, 3)}</b></div>
+                <div><span>response</span><b className="num">{fmt(perceptual.response, 3)} s</b></div>
+              </div>
+              <div className="pills" role="group" aria-label="Presets">
+                {PRESETS.map((p) => (
+                  <button key={p.id} className="pill" aria-pressed={presetId === p.id} onClick={() => { setParams({ ...p.params }); setPresetId(p.id); }}>
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              <p className="preset-note">
+                {preset ? (<><b>{preset.name}.</b> {preset.description} Typical uses: {preset.useCases.join(", ").toLowerCase()}.</>) : "Custom parameters."}
+              </p>
+            </div>
+          </section>
   );
 }

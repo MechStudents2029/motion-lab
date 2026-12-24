@@ -99,3 +99,75 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 pre.code { margin: 0; padding: 14px; background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 8px; font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; }
 .export-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--ink-2); }
 .footer { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--hairline); font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); display: flex; justify-content: space-between; }
+
+/* ---------------------------------------------------------------------------
+ * Day 2: studio mode switcher, drag & throw arena, shared-element FLIP lab
+ * ------------------------------------------------------------------------ */
+
+.studio-switch { display: flex; justify-content: flex-start; margin: -6px 0 20px; }
+.studio-tabs { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--hairline-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); }
+.studio-tab { border: 0; background: transparent; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 8px; }
+.studio-tab:hover { color: var(--ink); }
+.studio-tab[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.studio-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.studio-tab-index { font-size: 10px; letter-spacing: 0.08em; opacity: 0.6; }
+[hidden] { display: none !important; }
+
+.arena {
+  position: relative; width: 100%; overflow: hidden; border-radius: 8px;
+  border: 1px solid var(--hairline-strong); background-color: var(--surface-2);
+  background-image: radial-gradient(var(--hairline-strong) 1px, transparent 1.2px);
+  background-size: 22px 22px; background-position: 11px 11px;
+  touch-action: none; cursor: grab; user-select: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), inset 0 0 40px -30px rgba(0, 0, 0, 0.6);
+}
+.arena.dragging { cursor: grabbing; }
+.arena:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.arena-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.throw-puck {
+  position: absolute; transform: translate(-50%, -50%); border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--ink);
+  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(28, 34, 48, 0.06);
+  display: grid; place-items: center; pointer-events: none;
+}
+.throw-puck::before { content: ""; position: absolute; left: 8px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
+.throw-puck.held { border-color: var(--accent); box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.6), 0 0 0 4px var(--accent-soft); }
+.throw-puck-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); }
+.readouts.five { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 640px) { .readouts, .readouts.five { grid-template-columns: repeat(2, 1fr); } }
+
+.motion-note { margin: 10px 0 0; padding: 8px 10px; border-left: 2px solid var(--accent); background: var(--accent-soft); font-size: 12px; color: var(--ink-2); border-radius: 0 6px 6px 0; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+.flip-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.flip-stage { position: relative; width: 100%; border-radius: 8px; border: 1px solid var(--hairline-strong); background-color: var(--surface-2); background-image: radial-gradient(var(--hairline) 1px, transparent 1.2px); background-size: 22px 22px; overflow: hidden; }
+.flip-card {
+  position: absolute; left: 0; top: 0; padding: 0; margin: 0; text-align: left; cursor: pointer;
+  transform-origin: 0 0; will-change: transform;
+  background: var(--surface); border: 1px solid var(--hairline-strong); border-radius: 10px;
+  box-shadow: var(--shadow); overflow: hidden;
+}
+.flip-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--card-accent, var(--accent)); }
+.flip-card:hover { border-color: var(--ink-2); }
+.flip-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.flip-card.hero { border-color: var(--card-accent, var(--accent)); }
+.flip-card-inner { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 6px; transform-origin: 0 0; overflow: hidden; }
+.flip-tag { align-self: flex-start; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--card-accent, var(--accent)); border: 1px solid color-mix(in srgb, var(--card-accent, var(--accent)) 45%, transparent); border-radius: 4px; padding: 2px 6px; }
+.flip-card-title { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.flip-metric { margin-top: auto; display: flex; align-items: baseline; gap: 6px; }
+.flip-metric b { font-size: 26px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
+.flip-metric span { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+.flip-note { font-size: 12px; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.flip-card.hero .flip-card-title { font-size: 24px; }
+.flip-card.hero .flip-metric b { font-size: 44px; }
+.flip-card.hero .flip-note { font-size: 14px; -webkit-line-clamp: 5; }
+.flip-stage.is-list .flip-card-inner { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; align-items: center; column-gap: 14px; }
+.flip-stage.is-list .flip-tag { grid-row: 1 / span 2; }
+.flip-stage.is-list .flip-metric { margin-top: 0; grid-column: 3; grid-row: 1 / span 2; }
+.flip-stage.is-list .flip-note { grid-column: 2; }
+.flip-ghost-label { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.flip-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+}
