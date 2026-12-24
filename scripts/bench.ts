@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { derive, evaluateSpring, stepSpringRK4, stepSpringSemiImplicit, type SpringParams } from "../src/engine/spring";
 import { generateLinearEasing } from "../src/engine/export";
 import { PRESETS } from "../src/engine/presets";
+import { Spring2D, VelocityTracker, projectDecay2D, rubberBand, selectSnapTarget } from "../src/engine/gesture";
+import { createFlip, evaluateFlip, retargetFlip } from "../src/engine/flip";
 
 const out: string[] = [];
 const log = (s = "") => {
@@ -80,6 +82,55 @@ for (const pr of PRESETS) {
   const d = derive(pr.params);
   log(`| ${pr.name} | ${d.zeta.toFixed(3)} | ${d.regime} | ${e.durationMs} | ${e.stopCount} | ${e.maxError.toExponential(3)} |`);
 }
+
+// 5. Day 2: 2D springs, velocity tracking, decay / snap, FLIP
+log();
+log("## Day 2: gesture and FLIP throughput");
+log();
+log("| operation | ops/sec | ns/op |");
+log("|---|---|---|");
+function measure(name: string, warmup: number, n: number, fn: (i: number) => number) {
+  for (let i = 0; i < warmup; i++) sink += fn(i);
+  const t0 = process.hrtime.bigint();
+  for (let i = 0; i < n; i++) sink += fn(i);
+  const ns = Number(process.hrtime.bigint() - t0);
+  const ops = n / (ns / 1e9);
+  log(`| ${name} | ${Math.round(ops).toLocaleString("en-US")} | ${(ns / n).toFixed(1)} |`);
+}
+const spring2d = new Spring2D({ stiffness: 200, damping: 8, mass: 1 }, { x: 300, y: -120 }, { x: 0, y: 0, vx: 900, vy: -400 });
+measure("Spring2D.evaluate (underdamped, 2 axes)", 200_000, 2_000_000, (i) => spring2d.evaluate((i % 1000) / 500).x);
+const spring2dC = new Spring2D({ stiffness: 100, damping: 20, mass: 1 }, { x: 300, y: -120 }, { x: 0, y: 0, vx: 900, vy: -400 });
+measure("Spring2D.evaluate (critically damped, 2 axes)", 200_000, 2_000_000, (i) => spring2dC.evaluate((i % 1000) / 500).y);
+
+// VelocityTracker: a stream of 120 Hz pointer samples; each op = one add + one velocity query.
+const tracker = new VelocityTracker();
+measure("VelocityTracker add + velocity (120 Hz stream)", 50_000, 1_000_000, (i) => {
+  const t = i * (1000 / 120);
+  tracker.add(t * 0.9 + Math.sin(i) * 0.3, t * -0.4, t);
+  const v = tracker.velocity(t);
+  return v.x + v.y;
+});
+measure("projectDecay2D", 200_000, 3_000_000, (i) => projectDecay2D({ x: i % 100, y: 3 }, { x: 800, y: -200 }, 4.2).x);
+measure("rubberBand", 200_000, 3_000_000, (i) => rubberBand((i % 500) - 250, 56));
+const snapTargets = [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 0, y: 300 }, { x: 400, y: 300 }, { x: 200, y: 150 }];
+measure("selectSnapTarget (5 targets)", 200_000, 3_000_000, (i) => selectSnapTarget({ x: 200, y: 150 }, { x: (i % 2000) - 1000, y: 600 }, snapTargets, 4.2).index);
+
+// FLIP: one frame = evaluateFlip for 4 cards (rect, velocity, transform string, radius compensation).
+const flipParams = { stiffness: 260, damping: 30, mass: 1 };
+const flips = [0, 1, 2, 3].map((k) =>
+  createFlip({ x: 12 + k * 50, y: 12, width: 300, height: 200 }, { x: 12, y: 12 + k * 100, width: 640, height: 90 }, flipParams, { radius: 10 }),
+);
+measure("FLIP frame (evaluateFlip x 4 cards)", 50_000, 500_000, (i) => {
+  const t = (i % 600) / 240;
+  let acc = 0;
+  for (const f of flips) acc += evaluateFlip(f, t).rect.x;
+  return acc;
+});
+measure("evaluateFlip (1 card, incl. transform string)", 50_000, 1_000_000, (i) => evaluateFlip(flips[0]!, (i % 600) / 240).invert.sx);
+measure("retargetFlip (mid-flight interruption, 1 card)", 50_000, 1_000_000, (i) => {
+  const r = retargetFlip(flips[i % 4]!, 0.15, { x: i % 300, y: 40, width: 200, height: 120 });
+  return r.from.x;
+});
 
 // 4. Bundle size
 log();

@@ -6,9 +6,9 @@ Runtime: Node v24.24.0, linux 6.12.115+, CPU: Intel(R) Xeon(R) Processor (8 logi
 
 | regime | stiffness | damping | mass | ζ | ops/sec | ns/eval |
 |---|---|---|---|---|---|---|
-| underdamped | 200 | 8 | 1 | 0.283 | 14,011,422 | 71.4 |
-| critically damped | 100 | 20 | 1 | 1.000 | 15,256,497 | 65.5 |
-| overdamped | 100 | 40 | 1 | 2.000 | 13,489,065 | 74.1 |
+| underdamped | 200 | 8 | 1 | 0.283 | 13,939,422 | 71.7 |
+| critically damped | 100 | 20 | 1 | 1.000 | 13,106,112 | 76.3 |
+| overdamped | 100 | 40 | 1 | 2.000 | 9,285,559 | 107.7 |
 
 ## RK4 vs semi-implicit Euler: max absolute position error vs analytic
 
@@ -39,19 +39,34 @@ Unit step (x0 = 0, v0 = 0, target = 1), simulated for 2 s, error sampled after e
 | iOS Sheet | 0.930 | underdamped | 464 | 23 | 1.725e-3 |
 | Magnetic | 0.601 | underdamped | 458 | 31 | 1.902e-3 |
 
+## Day 2: gesture and FLIP throughput
+
+| operation | ops/sec | ns/op |
+|---|---|---|
+| Spring2D.evaluate (underdamped, 2 axes) | 4,104,416 | 243.6 |
+| Spring2D.evaluate (critically damped, 2 axes) | 5,405,473 | 185.0 |
+| VelocityTracker add + velocity (120 Hz stream) | 941,606 | 1062.0 |
+| projectDecay2D | 60,456,982 | 16.5 |
+| rubberBand | 55,017,026 | 18.2 |
+| selectSnapTarget (5 targets) | 8,137,291 | 122.9 |
+| FLIP frame (evaluateFlip x 4 cards) | 140,036 | 7141.0 |
+| evaluateFlip (1 card, incl. transform string) | 632,677 | 1580.6 |
+| retargetFlip (mid-flight interruption, 1 card) | 513,489 | 1947.5 |
+
 ## Production bundle (vite build)
 
 | file | raw (bytes) | gzip (bytes) |
 |---|---|---|
-| index-BCjhfUqF.css | 7259 | 2213 |
-| index-DrnDL2Wn.js | 238425 | 74199 |
+| index-CMtjPmeZ.js | 264373 | 81904 |
+| index-lvGHNWwC.css | 12094 | 3163 |
 
-Total JS: 238425 bytes raw, 74199 bytes gzip. Total CSS: 7259 bytes raw, 2213 bytes gzip.
+Total JS: 264373 bytes raw, 81904 bytes gzip. Total CSS: 12094 bytes raw, 3163 bytes gzip.
 
 ## Notes
 
 - Throughput is wall-clock time for repeated `evaluateSpring` calls (which allocate a result object per call), after a warmup pass; expect run-to-run variation.
 - Stepper errors are measured against the closed-form solution, which is the reference.
 - The `linear()` generator runs Douglas–Peucker first, then inserts stops until the vertical deviation at every dense sample is within the tolerance (0.002). Max deviation is measured on the 240 Hz sample grid.
+- Day 2 operations are measured the same way. One `VelocityTracker` op is one `add` plus one `velocity` query on a 120 Hz sample stream; one FLIP frame evaluates `evaluateFlip` for four cards, including building the CSS `transform` string and the compensated border radius.
 - Gzip sizes use Node's `zlib.gzipSync` at level 9.
 - Reproduce with `npm run bench`.
