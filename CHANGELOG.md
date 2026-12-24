@@ -2,6 +2,19 @@
 
 All notable changes to motion-lab are documented here.
 
+## [0.2.0] - 2026-12-24
+
+### Added
+
+- 2D gesture engine (`src/engine/gesture.ts`): `Spring2D` built on the closed-form solver with exact evaluation, mid-flight retargeting that preserves `(x, y, vx, vy)` and 2D settling time.
+- `VelocityTracker`: release-velocity estimation from timestamped pointer samples using weighted linear regression over a 100 ms window, with stale-pause zeroing and spike clamping.
+- Exponential inertial decay evaluation and projection (`evaluateDecay`, `projectDecay`), hyperbolic rubber-band resistance (`rubberBand`, `rubberBandClamp`) and snap-target selection from the projected landing point (`selectSnapTarget`).
+- Shared-element FLIP engine (`src/engine/flip.ts`): DOM-independent `invertRect` (top-left origin), spring-interpolated `evaluateFlip` returning the visual rect, CSS `transform` and scale-compensated border radius, and `retargetFlip` for C1-continuous mid-flight interruption.
+- Studio mode switcher with three tabs: Oscillator (Day 1), Drag & Throw (magnetic snap, center return and bounded throw modes, velocity / projection / trail overlays, telemetry, keyboard flick buttons) and Shared FLIP (grid, list, bento and spotlight layouts, 0.25x slow-mo, geometry overlay).
+- Accessibility (`src/engine/a11y.ts`): ARIA tablist with Left/Right/Home/End keyboard navigation, keyboard flick impulses, and `prefers-reduced-motion` support that settles throws and layout changes instantly with a notice.
+- Vitest suites for gestures, FLIP and accessibility helpers.
+- Day 2 benchmark measurements in `scripts/bench.ts` and `docs/benchmarks.md`.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added
