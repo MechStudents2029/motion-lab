@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import {
   Spring2D,
   VelocityTracker,
@@ -23,6 +23,7 @@ export const DECAY_RATE = 4.2;
 /** Maximum visual rubber-band excursion past a bound, px. */
 const RB_LIMIT = 56;
 const TRAIL_MS = 700;
+const FLICK_SPEED = 1800;
 
 export const SNAP_LABELS = ["NW", "NE", "SW", "SE", "C"] as const;
 
@@ -62,13 +63,15 @@ interface Telemetry {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export default function DragThrowLab({ params }: { params: SpringParams }) {
+export default function DragThrowLab({ params, reducedMotion }: { params: SpringParams; reducedMotion: boolean }) {
   const [mode, setMode] = useState<ThrowMode>("magnetic");
   const arenaRef = useRef<HTMLDivElement>(null);
   const modeRef = useRef(mode);
   const paramsRef = useRef(params);
+  const reducedRef = useRef(reducedMotion);
   modeRef.current = mode;
   paramsRef.current = params;
+  reducedRef.current = reducedMotion;
 
   // Physics, kept in refs and pushed to React state once per animation frame.
   const pos = useRef<Vec2>({ ...CENTER });
@@ -116,6 +119,12 @@ export default function DragThrowLab({ params }: { params: SpringParams }) {
     target.current = r.target;
     projected.current = r.projected;
     setActiveSnap(r.snap);
+    if (reducedRef.current) {
+      spring.current = null;
+      pos.current = { ...r.target };
+      vel.current = { x: 0, y: 0 };
+      return;
+    }
     const state: Spring2DState = { x: p.x, y: p.y, vx: v.x, vy: v.y };
     spring.current = new Spring2D(paramsRef.current, r.target, state);
     springStart.current = now;
@@ -164,6 +173,15 @@ export default function DragThrowLab({ params }: { params: SpringParams }) {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     const v = cancelled ? { x: 0, y: 0 } : tracker.current.velocity(e.timeStamp);
     vel.current = v;
+    launch(pos.current, v, performance.now());
+  };
+
+  const flick = (dx: number, dy: number) => {
+    const n = Math.hypot(dx, dy) || 1;
+    const v = { x: (dx / n) * FLICK_SPEED, y: (dy / n) * FLICK_SPEED };
+    // Start a flick from rest if a spring is running: capture its current position.
+    vel.current = v;
+    trail.current = [];
     launch(pos.current, v, performance.now());
   };
 
@@ -235,6 +253,15 @@ export default function DragThrowLab({ params }: { params: SpringParams }) {
   const regime = useMemo(() => derive(params).regime, [params]);
   const regimeClass = regime === "overdamped" ? "over" : regime === "critically-damped" ? "critical" : "under";
 
+  const onArenaKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const map: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    const d = map[e.key];
+    if (!d || dragging.current) return;
+    e.preventDefault();
+    pos.current = { x: clamp(pos.current.x + d[0] * 16, BOUNDS.minX, BOUNDS.maxX), y: clamp(pos.current.y + d[1] * 16, BOUNDS.minY, BOUNDS.maxY) };
+    spring.current = null;
+  };
+
   // Velocity arrow: scale 1 px of arrow per 6 px/s, capped.
   const arrowLen = Math.min(150, tele.speed / 6);
   const arrowAngle = Math.atan2(tele.vel.y, tele.vel.x);
@@ -267,7 +294,10 @@ export default function DragThrowLab({ params }: { params: SpringParams }) {
             onPointerMove={onPointerMove}
             onPointerUp={(e) => endDrag(e, false)}
             onPointerCancel={(e) => endDrag(e, true)}
-            aria-label="Throw arena. Drag the puck with a pointer."
+            onKeyDown={onArenaKey}
+            tabIndex={0}
+            role="application"
+            aria-label="Throw arena. Drag the puck with a pointer, move it with the arrow keys, or use the flick buttons below."
           >
             <svg className="arena-overlay" viewBox={`0 0 ${ARENA_W} ${ARENA_H}`} aria-hidden="true">
               <defs>
@@ -338,10 +368,17 @@ export default function DragThrowLab({ params }: { params: SpringParams }) {
             </div>
           </div>
 
-          <div className="controls" style={{ marginTop: 12 }}>
+          <div className="controls" style={{ marginTop: 12 }} role="group" aria-label="Flick impulses">
+            <button className="btn" onClick={() => flick(1, -1)} aria-label="Flick north-east">↗ Flick NE</button>
+            <button className="btn" onClick={() => flick(-1, -1)} aria-label="Flick north-west">↖ Flick NW</button>
+            <button className="btn" onClick={() => flick(-1, 1)} aria-label="Flick south-west">↙ Flick SW</button>
+            <button className="btn" onClick={() => flick(1, 1)} aria-label="Flick south-east">↘ Flick SE</button>
             <button className="btn primary" onClick={reset}>Reset</button>
           </div>
           <p className="preset-note">{MODE_INFO[mode].note}</p>
+          {reducedMotion && (
+            <p className="motion-note" role="note">Reduced motion is on: throws settle instantly at their target instead of springing.</p>
+          )}
 
           <dl className="readouts five" aria-live="off">
             <div className="readout"><dt>|v|</dt><dd className="num">{tele.speed.toFixed(0)} px/s</dd></div>

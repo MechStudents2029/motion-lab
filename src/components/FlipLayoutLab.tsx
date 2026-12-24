@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createFlip, evaluateFlip, invertRect, retargetFlip, type FlipState, type Rect } from "../engine/flip";
 import type { SpringParams } from "../engine/spring";
 
@@ -69,7 +69,7 @@ interface Ghost {
   last: Rect;
 }
 
-export default function FlipLayoutLab({ params }: { params: SpringParams }) {
+export default function FlipLayoutLab({ params, reducedMotion }: { params: SpringParams; reducedMotion: boolean }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [layout, setLayout] = useState<FlipLayout>("grid");
@@ -86,8 +86,10 @@ export default function FlipLayoutLab({ params }: { params: SpringParams }) {
   const lasts = useRef<Rect[]>([]);
   const clock = useRef(0); // animation clock, seconds; advances at 0.25x in slow-mo
   const slowRef = useRef(slow);
+  const reducedRef = useRef(reducedMotion);
   const paramsRef = useRef(params);
   slowRef.current = slow;
+  reducedRef.current = reducedMotion;
   paramsRef.current = params;
 
   const effective: FlipLayout = spotlight !== null ? "spotlight" : layout;
@@ -162,7 +164,7 @@ export default function FlipLayoutLab({ params }: { params: SpringParams }) {
     next.forEach((last, i) => {
       const cur = visualRect(i);
       lasts.current[i] = last;
-      if (first || !cur) {
+      if (first || !cur || reducedRef.current) {
         flips.current[i] = null;
       } else {
         const same = Math.abs(cur.rect.x - last.x) < 0.01 && Math.abs(cur.rect.y - last.y) < 0.01 && Math.abs(cur.rect.width - last.width) < 0.01 && Math.abs(cur.rect.height - last.height) < 0.01
@@ -185,6 +187,15 @@ export default function FlipLayoutLab({ params }: { params: SpringParams }) {
     setRunning(flips.current.some((f) => f !== null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effective, spotlight, size.w, size.h]);
+
+  // Reduced motion switched on mid-flight: settle immediately.
+  useEffect(() => {
+    if (!reducedMotion) return;
+    flips.current = flips.current.map(() => null);
+    CARDS.forEach((_, i) => applyFrame(i));
+    setRunning(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reducedMotion]);
 
   // Parameter change mid-flight: continue from the current visual state with the new spring.
   useEffect(() => {
@@ -239,6 +250,15 @@ export default function FlipLayoutLab({ params }: { params: SpringParams }) {
     }
   };
 
+  const onCardKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    if (e.key === "Escape" && spotlight !== null) {
+      e.preventDefault();
+      setSpotlight(null);
+      setLayout(prevLayout);
+    }
+    void i;
+  };
+
   return (
     <div className="col">
       <section className="panel" aria-labelledby="flip-title">
@@ -270,6 +290,7 @@ export default function FlipLayoutLab({ params }: { params: SpringParams }) {
                   className={`flip-card${isHero ? " hero" : ""}`}
                   style={{ ["--card-accent" as string]: c.accent }}
                   onClick={() => toggleCard(i)}
+                  onKeyDown={(e) => onCardKey(e, i)}
                   aria-pressed={isHero}
                   aria-label={`${c.title}. ${isHero ? "Collapse" : "Expand into spotlight"}`}
                 >
@@ -310,9 +331,12 @@ export default function FlipLayoutLab({ params }: { params: SpringParams }) {
           </div>
 
           <p className="preset-note">
-            Click a card to spotlight it; click it again to return. Switching layouts or cards mid-flight retargets from the current visual rect and velocity.
+            Click a card to spotlight it; click it again (or press Escape) to return. Switching layouts or cards mid-flight retargets from the current visual rect and velocity.
             Transitions use the studio spring parameters.
           </p>
+          {reducedMotion && (
+            <p className="motion-note" role="note">Reduced motion is on: layout changes settle instantly without animation.</p>
+          )}
           <dl className="readouts">
             <div className="readout"><dt>layout</dt><dd className="num">{effective}</dd></div>
             <div className="readout"><dt>cards</dt><dd className="num">{CARDS.length}</dd></div>

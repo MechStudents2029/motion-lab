@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   computeOvershoot,
   computeSettlingTime,
@@ -12,6 +12,7 @@ import {
 } from "./engine/spring";
 import { PRESETS } from "./engine/presets";
 import { generateConfigSnippet, generateLinearEasing, generateWAAPISnippet } from "./engine/export";
+import { nextTabIndex } from "./engine/a11y";
 import DragThrowLab from "./components/DragThrowLab";
 import FlipLayoutLab from "./components/FlipLayoutLab";
 
@@ -38,6 +39,25 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>("light");
   const [params, setParams] = useState<SpringParams>({ ...PRESETS[0]!.params });
   const [studio, setStudio] = useState<StudioTab>("oscillator");
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const i = STUDIO_TABS.findIndex(([id]) => id === studio);
+    const next = nextTabIndex(i, e.key, STUDIO_TABS.length);
+    if (next === null) return;
+    e.preventDefault();
+    setStudio(STUDIO_TABS[next]![0]);
+    tabRefs.current[next]?.focus();
+  };
   const [presetId, setPresetId] = useState<string | null>(PRESETS[0]!.id);
   const [mode, setMode] = useState<Mode>("physical");
   const [impulse, setImpulse] = useState(0);
@@ -167,14 +187,18 @@ export default function App() {
         </div>
       </header>
 
-      <div className="studio-switch">
-        <div className="studio-tabs" aria-label="Studio mode">
+            <div className="studio-switch">
+        <div className="studio-tabs" role="tablist" aria-label="Studio mode" onKeyDown={onTabKey}>
           {STUDIO_TABS.map(([id, label], i) => (
             <button
               key={id}
+              ref={(el) => { tabRefs.current[i] = el; }}
               id={`studio-tab-${id}`}
               className="studio-tab"
-              aria-pressed={studio === id}
+              role="tab"
+              aria-selected={studio === id}
+              aria-controls={`studio-panel-${id}`}
+              tabIndex={studio === id ? 0 : -1}
               onClick={() => setStudio(id)}
             >
               <span className="num studio-tab-index">0{i + 1}</span> {label}
@@ -183,7 +207,7 @@ export default function App() {
         </div>
       </div>
 
-      <main className="grid" id="studio-panel-oscillator" hidden={studio !== "oscillator"}>
+      <main className="grid" id="studio-panel-oscillator" role="tabpanel" aria-labelledby="studio-tab-oscillator" hidden={studio !== "oscillator"}>
         <div className="col">
           <section className="panel" aria-label="Spring stage">
             <div className="panel-head">
@@ -262,9 +286,11 @@ export default function App() {
           />
         </div>
       </main>
+
+
       {studio !== "oscillator" && (
-        <main className="grid" id={`studio-panel-${studio}`}>
-          {studio === "throw" ? <DragThrowLab params={params} /> : <FlipLayoutLab params={params} />}
+        <main className="grid" id={`studio-panel-${studio}`} role="tabpanel" aria-labelledby={`studio-tab-${studio}`}>
+          {studio === "throw" ? <DragThrowLab params={params} reducedMotion={reducedMotion} /> : <FlipLayoutLab params={params} reducedMotion={reducedMotion} />}
           <div className="col">
             <ParametersPanel
               mode={mode}
