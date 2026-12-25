@@ -10,6 +10,7 @@ import {
   type CubicBezier,
   type CurveComparison,
 } from "../engine/compare";
+import { launchPhase, REDUCED_MOTION_NOTES } from "../engine/a11y";
 import { getPreset, PRESETS } from "../engine/presets";
 import type { SpringParams } from "../engine/spring";
 import type { CompareConfig } from "../engine/urlState";
@@ -41,9 +42,10 @@ interface CompareLabProps {
   presetId: string | null;
   config: CompareConfig;
   onConfig: (next: CompareConfig) => void;
+  reducedMotion: boolean;
 }
 
-function CompareLab({ params, presetId, config, onConfig }: CompareLabProps) {
+function CompareLab({ params, presetId, config, onConfig, reducedMotion }: CompareLabProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [reverse, setReverse] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -79,11 +81,16 @@ function CompareLab({ params, presetId, config, onConfig }: CompareLabProps) {
     return () => cancelAnimationFrame(raf);
   }, [phase, slow, horizon]);
 
+  // Reduced motion can be switched on while a race is running.
+  useEffect(() => {
+    if (reducedMotion) setPhase((p) => (p === "running" ? "done" : p));
+  }, [reducedMotion]);
+
   const launch = (backwards: boolean) => {
     clockRef.current = 0;
     setClock(0);
     setReverse(backwards);
-    setPhase("running");
+    setPhase(launchPhase(reducedMotion));
   };
   const reset = () => {
     clockRef.current = 0;
@@ -123,7 +130,7 @@ function CompareLab({ params, presetId, config, onConfig }: CompareLabProps) {
       <section className="panel" aria-labelledby="compare-title">
         <div className="panel-head">
           <span className="panel-title" id="compare-title">Side-by-side race</span>
-          <span className="badge">{phase === "running" ? (slow ? "playing · 0.25×" : "playing") : phase === "done" ? "settled" : "ready"}</span>
+          <span className="badge" role="status">{phase === "running" ? (slow ? "playing · 0.25×" : "playing") : phase === "done" ? "settled" : "ready"}</span>
         </div>
         <div className="panel-body">
           <div className="race">
@@ -144,6 +151,8 @@ function CompareLab({ params, presetId, config, onConfig }: CompareLabProps) {
             <button className="btn" onClick={reset}>Reset</button>
             <button className="btn" aria-pressed={slow} onClick={() => setSlow((s) => !s)}>0.25× Slow-mo</button>
           </div>
+
+          {reducedMotion && <p className="motion-note" role="note">{REDUCED_MOTION_NOTES.compare}</p>}
 
           <div className="versus">
             <div className="versus-head">

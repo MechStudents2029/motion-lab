@@ -12,7 +12,7 @@ import {
 } from "./engine/spring";
 import { PRESETS } from "./engine/presets";
 import { generateConfigSnippet, generateLinearEasing, generateWAAPISnippet } from "./engine/export";
-import { nextTabIndex } from "./engine/a11y";
+import { nextTabIndex, REDUCED_MOTION_NOTES, shouldAnimate, studioTabProps } from "./engine/a11y";
 import { decodeStudioState, encodeStudioState, STUDIO_TAB_IDS, type StudioTab, type Theme } from "./engine/urlState";
 import ChoreographyLab from "./components/ChoreographyLab";
 import CompareLab from "./components/CompareLab";
@@ -91,6 +91,8 @@ export default function App() {
   targetRef.current = target;
   paramsRef.current = params;
   playingRef.current = playing;
+  const reducedRef = useRef(reducedMotion);
+  reducedRef.current = reducedMotion;
 
   const [view, setView] = useState({ x: START, v: 0, t: 0, target: END });
 
@@ -104,7 +106,12 @@ export default function App() {
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (playingRef.current) {
+      if (!shouldAnimate(reducedRef.current)) {
+        const to = targetRef.current;
+        // Snap once per target change; returning the same view skips the render.
+        live.current = { x: to, v: 0 };
+        setView((w) => (w.x === to && w.v === 0 && w.target === to ? w : { x: to, v: 0, t: simTime.current, target: to }));
+      } else if (playingRef.current) {
         // Sub-step at 480 Hz for accuracy independent of frame rate.
         const h = 1 / 480;
         let remaining = dt;
@@ -210,6 +217,9 @@ export default function App() {
           <h1>Spring physics <span>studio</span></h1>
         </div>
         <div className="topbar-actions">
+          <span className="sr-only" role="status">
+            {shareStatus === "copied" ? "Share link copied to clipboard" : shareStatus === "address" ? "Clipboard unavailable. The share link is in the address bar" : ""}
+          </span>
           <button className={`btn${shareStatus === "idle" ? "" : " confirmed"}`} onClick={share}>
             {shareStatus === "copied" ? "Link copied" : shareStatus === "address" ? "Link in address bar" : "Copy Share Link"}
           </button>
@@ -225,12 +235,8 @@ export default function App() {
             <button
               key={id}
               ref={(el) => { tabRefs.current[i] = el; }}
-              id={`studio-tab-${id}`}
+              {...studioTabProps(id, studio, id === "oscillator" || id === studio)}
               className="studio-tab"
-              role="tab"
-              aria-selected={studio === id}
-              aria-controls={`studio-panel-${id}`}
-              tabIndex={studio === id ? 0 : -1}
               onClick={() => setStudio(id)}
             >
               <span className="num studio-tab-index">0{i + 1}</span> {TAB_LABELS[id]}
@@ -264,6 +270,7 @@ export default function App() {
                 <button className="btn" onClick={() => setPlaying((p) => !p)}>{playing ? "Pause" : "Play"}</button>
                 <button className="btn" onClick={() => restart(END)}>Reset</button>
               </div>
+              {reducedMotion && <p className="motion-note" role="note">{REDUCED_MOTION_NOTES.oscillator}</p>}
               <div className="field" style={{ marginTop: 8 }}>
                 <label htmlFor="impulse">Initial velocity</label>
                 <input id="impulse" type="range" min={-8} max={8} step={0.1} value={impulse} onChange={(e) => setImpulse(Number(e.target.value))} />
@@ -324,8 +331,8 @@ export default function App() {
         <main className="grid" id={`studio-panel-${studio}`} role="tabpanel" aria-labelledby={`studio-tab-${studio}`}>
           {studio === "throw" && <DragThrowLab params={params} reducedMotion={reducedMotion} />}
           {studio === "flip" && <FlipLayoutLab params={params} reducedMotion={reducedMotion} />}
-          {studio === "compare" && <CompareLab params={params} presetId={presetId} config={compare} onConfig={setCompare} />}
-          {studio === "choreography" && <ChoreographyLab params={params} config={choreography} onConfig={setChoreography} />}
+          {studio === "compare" && <CompareLab params={params} presetId={presetId} config={compare} onConfig={setCompare} reducedMotion={reducedMotion} />}
+          {studio === "choreography" && <ChoreographyLab params={params} config={choreography} onConfig={setChoreography} reducedMotion={reducedMotion} />}
           <div className="col">
             <ParametersPanel
               mode={mode}

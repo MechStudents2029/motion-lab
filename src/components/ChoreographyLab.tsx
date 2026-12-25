@@ -10,6 +10,7 @@ import {
   type SpringChainState,
   type StaggerDirection,
 } from "../engine/choreography";
+import { launchPhase, REDUCED_MOTION_NOTES, shouldAnimate } from "../engine/a11y";
 import { UNSETTLED_HORIZON } from "../engine/compare";
 import { evaluateSpring, type SpringParams } from "../engine/spring";
 import type { ChoreographyConfig } from "../engine/urlState";
@@ -41,9 +42,10 @@ const compact = (n: number) => (Math.abs(n) >= 1e5 ? n.toExponential(2) : n.toFi
 interface LabProps {
   params: SpringParams;
   config: ChoreographyConfig;
+  reducedMotion: boolean;
 }
 
-function ChoreographyLab({ params, config, onConfig }: LabProps & { onConfig: (next: ChoreographyConfig) => void }) {
+function ChoreographyLab({ params, config, onConfig, reducedMotion }: LabProps & { onConfig: (next: ChoreographyConfig) => void }) {
   return (
     <div className="col">
       <section className="panel" aria-labelledby="choreo-title">
@@ -66,7 +68,8 @@ function ChoreographyLab({ params, config, onConfig }: LabProps & { onConfig: (n
               </div>
             </>
           )}
-          {config.mode === "stagger" ? <StaggerStage params={params} config={config} /> : <ChainStage key={config.count} params={params} config={config} />}
+          {config.mode === "stagger" ? <StaggerStage params={params} config={config} reducedMotion={reducedMotion} /> : <ChainStage key={config.count} params={params} config={config} reducedMotion={reducedMotion} />}
+          {reducedMotion && <p className="motion-note" role="note">{REDUCED_MOTION_NOTES.choreography}</p>}
         </div>
       </section>
     </div>
@@ -97,7 +100,7 @@ function Lanes({ positions, target, linked }: { positions: number[]; target: num
   );
 }
 
-function StaggerStage({ params, config: { count, staggerMs, direction } }: LabProps) {
+function StaggerStage({ params, config: { count, staggerMs, direction }, reducedMotion }: LabProps) {
   const [phase, setPhase] = useState<"idle" | "running" | "done">("idle");
   const [slow, setSlow] = useState(false);
   const [clock, setClock] = useState(0);
@@ -121,10 +124,15 @@ function StaggerStage({ params, config: { count, staggerMs, direction } }: LabPr
     return () => cancelAnimationFrame(raf);
   }, [phase, slow, horizon]);
 
+  // Reduced motion can be switched on while a wave is running.
+  useEffect(() => {
+    if (reducedMotion) setPhase((p) => (p === "running" ? "done" : p));
+  }, [reducedMotion]);
+
   const start = () => {
     clockRef.current = 0;
     setClock(0);
-    setPhase("running");
+    setPhase(launchPhase(reducedMotion));
   };
   const reset = () => {
     clockRef.current = 0;
@@ -191,7 +199,7 @@ function StaggerStage({ params, config: { count, staggerMs, direction } }: LabPr
 
 const CHART_H = 200;
 
-function ChainStage({ params, config: { count } }: LabProps) {
+function ChainStage({ params, config: { count }, reducedMotion }: LabProps) {
   const chain = useRef<SpringChainState>(createSpringChain(count));
   const clockRef = useRef(0);
   const [view, setView] = useState({ state: chain.current, t: 0 });
@@ -228,12 +236,26 @@ function ChainStage({ params, config: { count } }: LabProps) {
     return () => cancelAnimationFrame(raf);
   }, [origin, forecast, params, slow, count]);
 
-  /** Move the target only; positions and velocities carry over. */
+  /** Put every item at rest on the target, with the playhead at the end of the timeline. */
+  const finish = useCallback((to: number) => {
+    chain.current = createSpringChain(count, to);
+    clockRef.current = CHAIN_MAX;
+    setView({ state: chain.current, t: CHAIN_MAX });
+  }, [count]);
+
+  /** Move the target only; positions and velocities carry over, unless motion is reduced. */
   const aim = useCallback((to: number) => {
     clockRef.current = 0;
     setTarget(to);
     setOrigin({ state: chain.current, target: to });
-  }, []);
+    if (!shouldAnimate(reducedMotion)) finish(to);
+  }, [reducedMotion, finish]);
+
+  // Reduced motion can be switched on while the chain is moving.
+  useEffect(() => {
+    if (!shouldAnimate(reducedMotion) && origin) finish(origin.target);
+  }, [reducedMotion, origin, finish]);
+
   const reset = () => {
     chain.current = createSpringChain(count);
     clockRef.current = 0;
