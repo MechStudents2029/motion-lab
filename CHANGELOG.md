@@ -2,6 +2,24 @@
 
 All notable changes to motion-lab are documented here.
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- Curve comparison engine (`src/engine/compare.ts`): `evaluateCubicBezier` with bracketed Newton-Raphson and a bisection fallback, its derivative, seven bezier presets, `fitCubicBezierToSpring` (deterministic least-squares fit) and `compareCurves` (signed difference, L∞, peak time, RMSE, overshoot Δ, settling Δ).
+- Choreography engine (`src/engine/choreography.ts`): staggered sequences with forward, reverse, center-out and edges-in order, and a one-way coupled spring chain integrated with RK4, with energy and settling forecast.
+- Shareable URL state codec (`src/engine/urlState.ts`) with validation, clamping and per-field fallback.
+- Compare tab: dual-lane race, curve overlay, shaded difference plot with peak callout, and a live Best-Fit Bezier button.
+- Choreography tab: Staggered Wave and Coupled Chain with click or arrow-key aiming, timelines and energy readouts.
+- Copy Share Link button; opening a shared link restores the studio.
+- Vitest suites for comparison, choreography and URL state.
+- Day 3 benchmark measurements in `scripts/bench.ts` and `docs/benchmarks.md`.
+
+### Changed
+
+- The studio tablist has five tabs, and `aria-controls` is only set while its panel is in the document.
+- `prefers-reduced-motion` now also applies to the Oscillator tab.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
