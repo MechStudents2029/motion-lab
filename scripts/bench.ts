@@ -12,6 +12,9 @@ import { generateLinearEasing } from "../src/engine/export";
 import { PRESETS } from "../src/engine/presets";
 import { Spring2D, VelocityTracker, projectDecay2D, rubberBand, selectSnapTarget } from "../src/engine/gesture";
 import { createFlip, evaluateFlip, retargetFlip } from "../src/engine/flip";
+import { BEZIER_PRESETS, compareCurves, evaluateCubicBezier, evaluateCubicBezierDerivative, fitCubicBezierToSpring, formatCubicBezier } from "../src/engine/compare";
+import { advanceSpringChain, createSpringChain, createStaggerPlan, evaluateStaggerSequence, stepSpringChain } from "../src/engine/choreography";
+import { decodeStudioState, defaultStudioState, encodeStudioState } from "../src/engine/urlState";
 
 const out: string[] = [];
 const log = (s = "") => {
@@ -130,6 +133,58 @@ measure("evaluateFlip (1 card, incl. transform string)", 50_000, 1_000_000, (i) 
 measure("retargetFlip (mid-flight interruption, 1 card)", 50_000, 1_000_000, (i) => {
   const r = retargetFlip(flips[i % 4]!, 0.15, { x: i % 300, y: 40, width: 200, height: 120 });
   return r.from.x;
+});
+
+// 6. Day 3: cubic-bezier fit, choreography, URL codec
+log();
+log("## Day 3: best-fit cubic-bezier per preset");
+log();
+log("One cubic-bezier fitted over each spring's settling duration. Errors are fractions of the travelled distance; fit time is the median of 15 runs.");
+log();
+log("| preset | ζ | best-fit curve | RMSE | L∞ | fit time (ms) |");
+log("|---|---|---|---|---|---|");
+for (const pr of PRESETS) {
+  const times: number[] = [];
+  let fit = fitCubicBezierToSpring(pr.params);
+  for (let i = 0; i < 15; i++) {
+    const t0 = process.hrtime.bigint();
+    fit = fitCubicBezierToSpring(pr.params);
+    times.push(Number(process.hrtime.bigint() - t0) / 1e6);
+  }
+  times.sort((a, b) => a - b);
+  log(`| ${pr.name} | ${derive(pr.params).zeta.toFixed(3)} | \`${formatCubicBezier(fit.bezier)}\` | ${fit.rmse.toFixed(4)} | ${fit.maxAbsDiff.toFixed(4)} | ${times[7]!.toFixed(2)} |`);
+}
+
+log();
+log("## Day 3: comparison, choreography and URL state throughput");
+log();
+log("| operation | ops/sec | ns/op |");
+log("|---|---|---|");
+const curves = BEZIER_PRESETS.map((p) => p.bezier);
+measure("evaluateCubicBezier (7 presets)", 200_000, 3_000_000, (i) => {
+  const b = curves[i % curves.length]!;
+  return evaluateCubicBezier(b.x1, b.y1, b.x2, b.y2, (i % 1000) / 1000);
+});
+measure("evaluateCubicBezierDerivative (7 presets)", 200_000, 3_000_000, (i) => {
+  const b = curves[i % curves.length]!;
+  return evaluateCubicBezierDerivative(b.x1, b.y1, b.x2, b.y2, ((i % 998) + 1) / 1000);
+});
+measure("compareCurves (spring vs bezier, 361 samples)", 200, 2_000, (i) => compareCurves(PRESETS[i % PRESETS.length]!.params, { kind: "bezier", bezier: curves[i % curves.length]! }).rmse);
+const plan = createStaggerPlan({ count: 12, staggerMs: 60, direction: "center-out", params: flipParams });
+measure("staggered frame (12 items)", 50_000, 500_000, (i) => evaluateStaggerSequence(plan, (i % 600) / 400).energy);
+let chain = createSpringChain(12);
+measure("coupled chain RK4 step (12 items)", 50_000, 500_000, (i) => {
+  chain = stepSpringChain(flipParams, chain, Math.floor(i / 1000) % 2, 1 / 480);
+  return chain.x[11]!;
+});
+measure("coupled chain 60 fps frame (12 items, 8 RK4 sub-steps)", 10_000, 100_000, (i) => {
+  chain = advanceSpringChain(flipParams, chain, Math.floor(i / 120) % 2, 1 / 60);
+  return chain.x[11]!;
+});
+const shared = defaultStudioState();
+measure("URL state round trip (encode + decode)", 20_000, 200_000, (i) => {
+  shared.stiffness = 100 + (i % 1000);
+  return decodeStudioState(encodeStudioState(shared)).stiffness;
 });
 
 // 4. Bundle size
