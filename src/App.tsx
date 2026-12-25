@@ -13,19 +13,31 @@ import {
 import { PRESETS } from "./engine/presets";
 import { generateConfigSnippet, generateLinearEasing, generateWAAPISnippet } from "./engine/export";
 import { nextTabIndex } from "./engine/a11y";
+import { decodeStudioState, encodeStudioState, STUDIO_TAB_IDS, type StudioTab, type Theme } from "./engine/urlState";
+import ChoreographyLab from "./components/ChoreographyLab";
+import CompareLab from "./components/CompareLab";
 import DragThrowLab from "./components/DragThrowLab";
 import FlipLayoutLab from "./components/FlipLayoutLab";
+import Slider from "./components/Slider";
 
-type Theme = "light" | "dark";
 type Mode = "physical" | "perceptual";
 type ExportTab = "css" | "waapi" | "config";
-type StudioTab = "oscillator" | "throw" | "flip";
 
-const STUDIO_TABS: ReadonlyArray<[StudioTab, string]> = [
-  ["oscillator", "Oscillator"],
-  ["throw", "Drag & Throw"],
-  ["flip", "Shared FLIP"],
-];
+const TAB_LABELS: Record<StudioTab, string> = {
+  oscillator: "Oscillator",
+  throw: "Drag & Throw",
+  flip: "Shared FLIP",
+  compare: "Compare",
+  choreography: "Choreography",
+};
+
+/** How the shared spring parameters affect each tab. */
+const SHARED_NOTES: Record<Exclude<StudioTab, "oscillator">, string> = {
+  throw: "how throws spring into their target",
+  flip: "how cards morph between layouts",
+  compare: "curve A",
+  choreography: "every item in the sequence or chain",
+};
 
 const START = 0;
 const END = 1;
@@ -36,9 +48,14 @@ function fmt(n: number, d = 3): string {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<Theme>("light");
-  const [params, setParams] = useState<SpringParams>({ ...PRESETS[0]!.params });
-  const [studio, setStudio] = useState<StudioTab>("oscillator");
+  // A shared link hydrates the whole studio; anything missing or invalid falls back to defaults.
+  const [shared] = useState(() => decodeStudioState(window.location.search));
+  const [theme, setTheme] = useState<Theme>(shared.theme);
+  const [params, setParams] = useState<SpringParams>({ stiffness: shared.stiffness, damping: shared.damping, mass: shared.mass });
+  const [studio, setStudio] = useState<StudioTab>(shared.tab);
+  const [compare, setCompare] = useState(shared.compare);
+  const [choreography, setChoreography] = useState(shared.choreography);
+  const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "address">("idle");
   const [reducedMotion, setReducedMotion] = useState(false);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -51,14 +68,13 @@ export default function App() {
   }, []);
 
   const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const i = STUDIO_TABS.findIndex(([id]) => id === studio);
-    const next = nextTabIndex(i, e.key, STUDIO_TABS.length);
+    const next = nextTabIndex(STUDIO_TAB_IDS.indexOf(studio), e.key, STUDIO_TAB_IDS.length);
     if (next === null) return;
     e.preventDefault();
-    setStudio(STUDIO_TABS[next]![0]);
+    setStudio(STUDIO_TAB_IDS[next]!);
     tabRefs.current[next]?.focus();
   };
-  const [presetId, setPresetId] = useState<string | null>(PRESETS[0]!.id);
+  const [presetId, setPresetId] = useState<string | null>(shared.preset);
   const [mode, setMode] = useState<Mode>("physical");
   const [impulse, setImpulse] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -155,6 +171,19 @@ export default function App() {
     }
   };
 
+  const share = async () => {
+    const query = encodeStudioState({ tab: studio, theme, ...params, preset: presetId, compare, choreography });
+    const { origin, pathname, hash } = window.location;
+    window.history.replaceState(null, "", `${pathname}?${query}${hash}`);
+    try {
+      await navigator.clipboard.writeText(`${origin}${pathname}?${query}${hash}`);
+      setShareStatus("copied");
+    } catch {
+      setShareStatus("address"); // no clipboard access; the link is still in the address bar
+    }
+    setTimeout(() => setShareStatus("idle"), 1600);
+  };
+
   const setPhysical = (patch: Partial<SpringParams>) => {
     setPresetId(null);
     setParams((p) => ({ ...p, ...patch }));
@@ -177,10 +206,13 @@ export default function App() {
     <div className="shell">
       <header className="topbar">
         <div className="brand">
-          <span className="eyebrow">motion-lab · v0.2.0 · springs, gestures &amp; FLIP</span>
+          <span className="eyebrow">motion-lab · v0.3.0 · springs, gestures, FLIP &amp; choreography</span>
           <h1>Spring physics <span>studio</span></h1>
         </div>
         <div className="topbar-actions">
+          <button className={`btn${shareStatus === "idle" ? "" : " confirmed"}`} onClick={share}>
+            {shareStatus === "copied" ? "Link copied" : shareStatus === "address" ? "Link in address bar" : "Copy Share Link"}
+          </button>
           <button className="btn" onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))} aria-label="Toggle theme">
             {theme === "light" ? "Obsidian studio" : "Drafting paper"}
           </button>
@@ -189,7 +221,7 @@ export default function App() {
 
             <div className="studio-switch">
         <div className="studio-tabs" role="tablist" aria-label="Studio mode" onKeyDown={onTabKey}>
-          {STUDIO_TABS.map(([id, label], i) => (
+          {STUDIO_TAB_IDS.map((id, i) => (
             <button
               key={id}
               ref={(el) => { tabRefs.current[i] = el; }}
@@ -201,7 +233,7 @@ export default function App() {
               tabIndex={studio === id ? 0 : -1}
               onClick={() => setStudio(id)}
             >
-              <span className="num studio-tab-index">0{i + 1}</span> {label}
+              <span className="num studio-tab-index">0{i + 1}</span> {TAB_LABELS[id]}
             </button>
           ))}
         </div>
@@ -290,7 +322,10 @@ export default function App() {
 
       {studio !== "oscillator" && (
         <main className="grid" id={`studio-panel-${studio}`} role="tabpanel" aria-labelledby={`studio-tab-${studio}`}>
-          {studio === "throw" ? <DragThrowLab params={params} reducedMotion={reducedMotion} /> : <FlipLayoutLab params={params} reducedMotion={reducedMotion} />}
+          {studio === "throw" && <DragThrowLab params={params} reducedMotion={reducedMotion} />}
+          {studio === "flip" && <FlipLayoutLab params={params} reducedMotion={reducedMotion} />}
+          {studio === "compare" && <CompareLab params={params} presetId={presetId} config={compare} onConfig={setCompare} />}
+          {studio === "choreography" && <ChoreographyLab params={params} config={choreography} onConfig={setChoreography} />}
           <div className="col">
             <ParametersPanel
               mode={mode}
@@ -312,8 +347,7 @@ export default function App() {
               </div>
               <div className="panel-body">
                 <p className="preset-note" style={{ marginTop: 0 }}>
-                  These parameters are shared with the Oscillator tab. Changing stiffness, damping, mass or a preset here immediately changes
-                  {studio === "throw" ? " how throws spring into their target" : " how cards morph between layouts"}.
+                  These parameters are shared with the Oscillator tab. Changing stiffness, damping, mass or a preset here immediately changes {SHARED_NOTES[studio]}.
                 </p>
               </div>
             </section>
@@ -325,16 +359,6 @@ export default function App() {
         <span>m·x″ + c·x′ + k·(x − target) = 0</span>
         <span>analytic evaluation · RK4 live integration</span>
       </footer>
-    </div>
-  );
-}
-
-function Slider(props: { id: string; label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void; digits?: number; suffix?: string }) {
-  return (
-    <div className="field">
-      <label htmlFor={props.id}>{props.label}</label>
-      <input id={props.id} type="range" min={props.min} max={props.max} step={props.step} value={props.value} onChange={(e) => props.onChange(Number(e.target.value))} />
-      <output className="num">{props.value.toFixed(props.digits ?? 2)}{props.suffix ?? ""}</output>
     </div>
   );
 }
