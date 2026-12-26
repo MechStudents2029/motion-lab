@@ -1,8 +1,10 @@
 # motion-lab
 
-Interactive spring-physics and micro-interaction playground: a closed-form damped harmonic oscillator engine, a live displacement / velocity / energy inspector, copyable CSS `linear()` / WAAPI presets, a 2D drag-and-throw gesture arena, a shared-element FLIP layout lab, a spring vs cubic-bezier comparison lab, and multi-spring choreography. Any configuration can be shared as a link.
+**[Live demo → motion-lab-pi-liard.vercel.app](https://motion-lab-pi-liard.vercel.app)**
 
-**v0.3.0 · Day 3.** Vite + React + TypeScript (strict) + Vitest. No third-party animation libraries; the physics engine is plain TypeScript written from the equation of motion.
+Interactive spring-physics and micro-interaction playground: a closed-form damped harmonic oscillator engine, a live displacement / velocity / energy inspector, copyable exports for CSS, WAAPI, SwiftUI, Jetpack Compose and Motion, a 2D drag-and-throw gesture arena, a shared-element FLIP layout lab, a spring vs cubic-bezier comparison lab, and multi-spring choreography. Any configuration can be shared as a link.
+
+**v0.4.0 · Day 4.** Vite + React + TypeScript (strict) + Vitest. No third-party animation libraries; the physics engine is plain TypeScript written from the equation of motion.
 
 ## The model
 
@@ -209,12 +211,65 @@ The coupling is one-way: a follower does not pull back on its leader. Two conseq
 
 Numbers are written with four decimals. Out-of-range numbers are clamped; missing, non-numeric or unknown values fall back to the default for that field. The codec (`src/engine/urlState.ts`) has no DOM dependency.
 
-### Studio tabs
+## Day 4: multi-platform export
+
+The Code export panel on the Oscillator tab writes the current spring for six targets. SwiftUI, Compose and Motion solve the same equation of motion, so those exports are parameter conversions with no fitting. CSS and WAAPI get a piecewise-linear trace of the curve.
+
+| target | output | what is converted |
+|---|---|---|
+| CSS `linear()` | `transition` | sampled curve |
+| CSS `@keyframes` | keyframes and an `animation` rule | sampled curve |
+| WAAPI | `element.animate(...)` | sampled curve |
+| SwiftUI | `spring(duration:bounce:)` and `interpolatingSpring(...)` | perceptual pair; physical values unchanged |
+| Jetpack Compose | `spring<Float>(dampingRatio, stiffness)` | stiffness divided by mass |
+| Motion | `{ type: "spring", ... }` for `motion/react` | nothing; velocity scaled to px/s |
+
+### CSS `@keyframes`
+
+`exportCssKeyframes` samples the closed-form step response at 480 Hz and reduces it with the same Douglas–Peucker and refinement passes as `linear()`. Stops crowd where the curve bends and thin out where it is straight. Percentages run from 0% to 100% and strictly increase.
+
+- `maxError` is measured on the rounded values that are written out, not on the ideal ones.
+- The animation uses `linear` timing. CSS applies the timing function between each pair of keyframes, so the default `ease` would distort the spring.
+- The last keyframe is exactly the target. An undamped spring never settles, so its export is a one-second excerpt.
+- It can animate `translateX`, `scale` or a custom property. Custom properties are registered with `@property`, because unregistered ones jump between keyframes.
+
+### SwiftUI
+
+The iOS 17+ spring takes a perceptual duration and a bounce:
+
+```
+duration = 2π / ω0
+bounce   = 1 − ζ        for ζ ≤ 1
+bounce   = 1/ζ − 1      for ζ > 1
+```
+
+Bounce is 1 for an undamped spring, 0 at critical damping and approaches −1 as damping grows. The second branch follows from Apple's own definition for negative bounce, [`ζ = 1 / (1 + bounce)`](https://developer.apple.com/videos/play/wwdc2023/10158/); extending `1 − ζ` past critical damping would overdamp the result. For Molasses (ζ = 1.200) the right value is −0.167, not −0.200.
+
+`duration` is the natural period, not the time to settle. `interpolatingSpring(mass:stiffness:damping:initialVelocity:)` takes the physical values as they are, with velocity in distances per second.
+
+### Jetpack Compose
+
+Compose fixes the mass at 1. Dividing the equation of motion by `m` gives
+
+```
+x″ + (c/m)·x′ + (k/m)·(x − target) = 0
+stiffness    = k / m
+dampingRatio = c / (2·sqrt(k·m)) = ζ
+```
+
+`ω0 = sqrt(k/m)` and `ζ` are unchanged, so the motion is identical at any mass. Compose takes initial velocity in `animateTo`, not in the spec.
+
+### Motion
+
+Motion (formerly Framer Motion) accepts `stiffness`, `damping` and `mass` directly. Its `velocity` is in units of the animated value, so the studio's velocity is multiplied by the travelled distance.
+
+The Initial velocity slider feeds the SwiftUI physical spring and Motion. The CSS and WAAPI exports always start from rest.
+
+## Studio tabs
 
 - **Oscillator**: the Day 1 studio.
 - **Drag & Throw**: a pointer-captured puck in a dot-grid arena with five snap targets (four corners and centre). Modes: Magnetic Snap, Center Return and Bounded Throw. SVG overlays show the velocity vector, the projected landing crosshair and a fading trail; telemetry shows `|v|`, kinetic energy, target distance and phase. Flick NE / NW / SE / SW buttons make throws testable from the keyboard.
 - **Shared FLIP**: four editorial cards morphing between Grid, List, Bento and Spotlight using real `getBoundingClientRect()` measurements and the spring-driven FLIP engine, with mid-flight retargeting, a 0.25× slow-motion toggle and a geometry overlay that draws the First ghosts and delta vectors.
-
 - **Compare**: races the active spring against a preset or any cubic-bezier, with Trigger, Reverse, Reset and 0.25× slow-motion. Best-Fit Bezier runs the fit live. Below the race are both curves, the shaded difference plot with its peak marked, and the L∞, RMSE, overshoot Δ and settling Δ readouts.
 - **Choreography**: Staggered Wave (4–12 items, 0–250 ms, four directions) or Coupled Chain (trigger, click the lane, or use the arrow keys to move the target), with a timeline and velocity / energy readouts.
 
@@ -225,8 +280,8 @@ All tabs share the studio spring parameters. The tablist supports Left / Right /
 - **Spring stage**: trigger, reverse / retarget mid-flight from the live state, initial-velocity impulse slider, play/pause, reset.
 - **Telemetry inspector** (SVG): displacement `x(t)`, velocity `v(t)` and mechanical energy `E(t)` on one plot, with a live playhead, settling-time marker, peak-overshoot callout and damping-regime badge.
 - **Parameter panel**: Physical (stiffness, damping, mass) or Perceptual (response, damping ratio) controls, plus eight preset pills.
-- **Code export**: tabs for CSS `linear()`, WAAPI `element.animate(...)` and a spring config object, with one-click copy and a readout of stop count and maximum approximation error.
-- **Themes**: light "drafting paper" and dark "obsidian studio".
+- **Code export**: keyboard-navigable tabs for CSS `linear()`, CSS `@keyframes`, WAAPI, SwiftUI, Compose and Motion, with one-click copy, a screen-reader announcement, and a badge showing stops and maximum error or `ζ`, `ω0` and the converted values.
+- **Themes**: light "drafting paper" and dark "obsidian studio". Text and trace colours meet WCAG AA contrast (4.5:1) in both, checked by a test.
 
 ### Presets
 
@@ -236,9 +291,11 @@ All tabs share the studio spring parameters. The tablist supports Left / Right /
 
 The unit step response is sampled at 240 Hz over its settling duration and normalized to progress. Douglas–Peucker reduces the point set; a refinement pass then inserts samples until the vertical deviation at every sample is within the tolerance (default 0.002). The returned `maxError` is that measured deviation.
 
-## Benchmarks (Day 3, measured)
+## Benchmarks (Day 4, measured)
 
-One cubic-bezier tracks well-damped springs closely (Gentle: RMSE 0.0063, L∞ 0.0153) and fails on oscillating ones (Wobbly: RMSE 0.1437, L∞ 0.4556). Use the `linear()` export for those.
+- Every preset exports to `@keyframes` in 21 to 86 stops, within 0.2% of the travelled distance.
+- The production bundle is 92.6 kB of JS and 3.6 kB of CSS, gzipped. Day 3 was 90.7 kB and 3.5 kB.
+- One cubic-bezier tracks well-damped springs closely (Gentle: RMSE 0.0063, L∞ 0.0153) and fails on oscillating ones (Wobbly: RMSE 0.1437, L∞ 0.4556). Use the `linear()` or `@keyframes` export for those.
 
 Runtime: Node v24.24.0, linux 6.12.115+, CPU: Intel(R) Xeon(R) Processor (8 logical cores)
 
@@ -246,9 +303,9 @@ Runtime: Node v24.24.0, linux 6.12.115+, CPU: Intel(R) Xeon(R) Processor (8 logi
 
 | regime | stiffness | damping | mass | ζ | ops/sec | ns/eval |
 |---|---|---|---|---|---|---|
-| underdamped | 200 | 8 | 1 | 0.283 | 12,878,644 | 77.6 |
-| critically damped | 100 | 20 | 1 | 1.000 | 12,308,590 | 81.2 |
-| overdamped | 100 | 40 | 1 | 2.000 | 10,214,849 | 97.9 |
+| underdamped | 200 | 8 | 1 | 0.283 | 12,477,042 | 80.1 |
+| critically damped | 100 | 20 | 1 | 1.000 | 14,746,703 | 67.8 |
+| overdamped | 100 | 40 | 1 | 2.000 | 12,053,548 | 83.0 |
 
 ## RK4 vs semi-implicit Euler: max absolute position error vs analytic
 
@@ -283,15 +340,15 @@ Unit step (x0 = 0, v0 = 0, target = 1), simulated for 2 s, error sampled after e
 
 | operation | ops/sec | ns/op |
 |---|---|---|
-| Spring2D.evaluate (underdamped, 2 axes) | 3,416,129 | 292.7 |
-| Spring2D.evaluate (critically damped, 2 axes) | 3,981,840 | 251.1 |
-| VelocityTracker add + velocity (120 Hz stream) | 842,054 | 1187.6 |
-| projectDecay2D | 76,455,584 | 13.1 |
-| rubberBand | 73,132,232 | 13.7 |
-| selectSnapTarget (5 targets) | 7,761,259 | 128.8 |
-| FLIP frame (evaluateFlip x 4 cards) | 120,679 | 8286.4 |
-| evaluateFlip (1 card, incl. transform string) | 646,190 | 1547.5 |
-| retargetFlip (mid-flight interruption, 1 card) | 544,056 | 1838.0 |
+| Spring2D.evaluate (underdamped, 2 axes) | 4,221,421 | 236.9 |
+| Spring2D.evaluate (critically damped, 2 axes) | 6,717,932 | 148.9 |
+| VelocityTracker add + velocity (120 Hz stream) | 1,094,630 | 913.6 |
+| projectDecay2D | 74,386,407 | 13.4 |
+| rubberBand | 72,986,105 | 13.7 |
+| selectSnapTarget (5 targets) | 8,870,704 | 112.7 |
+| FLIP frame (evaluateFlip x 4 cards) | 147,774 | 6767.1 |
+| evaluateFlip (1 card, incl. transform string) | 626,156 | 1597.0 |
+| retargetFlip (mid-flight interruption, 1 card) | 524,710 | 1905.8 |
 
 ## Day 3: best-fit cubic-bezier per preset
 
@@ -299,35 +356,59 @@ One cubic-bezier fitted over each spring's settling duration. Errors are fractio
 
 | preset | ζ | best-fit curve | RMSE | L∞ | fit time (ms) |
 |---|---|---|---|---|---|
-| Snappy | 0.781 | `cubic-bezier(0.35, 0.77, 0.062, 1.119)` | 0.0140 | 0.0402 | 5.71 |
-| Gentle | 0.913 | `cubic-bezier(0.254, 0.256, 0.159, 1.084)` | 0.0063 | 0.0153 | 5.65 |
-| Bouncy | 0.346 | `cubic-bezier(0.233, 2.126, 0, 0.657)` | 0.0777 | 0.1654 | 5.84 |
-| Wobbly | 0.186 | `cubic-bezier(0.084, 1.984, 0, 0.678)` | 0.1437 | 0.4556 | 5.91 |
-| Stiff | 1.000 | `cubic-bezier(0.263, 0.451, 0.089, 1.068)` | 0.0080 | 0.0239 | 5.79 |
-| Molasses | 1.200 | `cubic-bezier(0.233, 0.647, 0.071, 1.043)` | 0.0075 | 0.0290 | 8.62 |
-| iOS Sheet | 0.930 | `cubic-bezier(0.258, 0.298, 0.139, 1.081)` | 0.0069 | 0.0174 | 7.59 |
-| Magnetic | 0.601 | `cubic-bezier(0.428, 1.617, 0.023, 0.924)` | 0.0216 | 0.0739 | 7.61 |
+| Snappy | 0.781 | `cubic-bezier(0.35, 0.77, 0.062, 1.119)` | 0.0140 | 0.0402 | 5.31 |
+| Gentle | 0.913 | `cubic-bezier(0.254, 0.256, 0.159, 1.084)` | 0.0063 | 0.0153 | 5.50 |
+| Bouncy | 0.346 | `cubic-bezier(0.233, 2.126, 0, 0.657)` | 0.0777 | 0.1654 | 5.58 |
+| Wobbly | 0.186 | `cubic-bezier(0.084, 1.984, 0, 0.678)` | 0.1437 | 0.4556 | 5.66 |
+| Stiff | 1.000 | `cubic-bezier(0.263, 0.451, 0.089, 1.068)` | 0.0080 | 0.0239 | 5.64 |
+| Molasses | 1.200 | `cubic-bezier(0.233, 0.647, 0.071, 1.043)` | 0.0075 | 0.0290 | 8.58 |
+| iOS Sheet | 0.930 | `cubic-bezier(0.258, 0.298, 0.139, 1.081)` | 0.0069 | 0.0174 | 7.58 |
+| Magnetic | 0.601 | `cubic-bezier(0.428, 1.617, 0.023, 0.924)` | 0.0216 | 0.0739 | 7.64 |
 
 ## Day 3: comparison, choreography and URL state throughput
 
 | operation | ops/sec | ns/op |
 |---|---|---|
-| evaluateCubicBezier (7 presets) | 13,438,675 | 74.4 |
-| evaluateCubicBezierDerivative (7 presets) | 10,035,911 | 99.6 |
-| compareCurves (spring vs bezier, 361 samples) | 2,290 | 436632.1 |
-| staggered frame (12 items) | 1,164,638 | 858.6 |
-| coupled chain RK4 step (12 items) | 748,853 | 1335.4 |
-| coupled chain 60 fps frame (12 items, 8 RK4 sub-steps) | 133,935 | 7466.3 |
-| URL state round trip (encode + decode) | 143,062 | 6990.0 |
+| evaluateCubicBezier (7 presets) | 14,663,924 | 68.2 |
+| evaluateCubicBezierDerivative (7 presets) | 10,710,096 | 93.4 |
+| compareCurves (spring vs bezier, 361 samples) | 2,318 | 431361.1 |
+| staggered frame (12 items) | 735,896 | 1358.9 |
+| coupled chain RK4 step (12 items) | 609,533 | 1640.6 |
+| coupled chain 60 fps frame (12 items, 8 RK4 sub-steps) | 83,752 | 11939.9 |
+| URL state round trip (encode + decode) | 149,024 | 6710.3 |
+
+## Day 4: CSS @keyframes across presets (tolerance 0.002, 480 Hz sampling)
+
+Deviation is measured on the emitted, rounded keyframes. Generation time is the median of 101 runs.
+
+| preset | ζ | duration (ms) | stops | max deviation | CSS size (bytes) | generation (ms) |
+|---|---|---|---|---|---|---|
+| Snappy | 0.781 | 435 | 22 | 1.912e-3 | 1075 | 0.167 |
+| Gentle | 0.913 | 644 | 22 | 1.805e-3 | 1075 | 0.180 |
+| Bouncy | 0.346 | 1110 | 51 | 1.824e-3 | 2420 | 0.419 |
+| Wobbly | 0.186 | 2759 | 86 | 1.983e-3 | 4039 | 1.239 |
+| Stiff | 1.000 | 308 | 21 | 1.717e-3 | 1030 | 0.103 |
+| Molasses | 1.200 | 2063 | 22 | 1.975e-3 | 1073 | 0.485 |
+| iOS Sheet | 0.930 | 464 | 21 | 1.892e-3 | 1028 | 0.137 |
+| Magnetic | 0.601 | 458 | 28 | 1.859e-3 | 1340 | 0.151 |
+
+## Day 4: export throughput (cycling through all 8 presets)
+
+| operation | ops/sec | ns/op |
+|---|---|---|
+| exportCssKeyframes | 2,527 | 395784.7 |
+| exportSwiftUI | 587,989 | 1700.7 |
+| exportCompose | 1,310,080 | 763.3 |
+| exportMotionJs | 840,676 | 1189.5 |
 
 ## Production bundle (vite build)
 
 | file | raw (bytes) | gzip (bytes) |
 |---|---|---|
-| index-2YyfyJYU.js | 295026 | 90747 |
-| index-BdBVToCJ.css | 13960 | 3512 |
+| index-CF1vlCiQ.js | 300164 | 92629 |
+| index-CIKWLrX2.css | 14374 | 3581 |
 
-Total JS: 295026 bytes raw, 90747 bytes gzip. Total CSS: 13960 bytes raw, 3512 bytes gzip.
+Total JS: 300164 bytes raw, 92629 bytes gzip. Total CSS: 14374 bytes raw, 3581 bytes gzip.
 
 Full details and reproduction notes: [docs/benchmarks.md](docs/benchmarks.md).
 
@@ -347,14 +428,14 @@ npm run bench      # prints the benchmark tables above
 ```
 src/engine/spring.ts    closed-form solver, energies, settling, overshoot, RK4 / semi-implicit steppers
 src/engine/presets.ts   eight presets
-src/engine/export.ts    CSS linear(), WAAPI and config snippet generators
+src/engine/export.ts    CSS linear() and @keyframes, WAAPI, SwiftUI, Compose and Motion exporters
 src/engine/gesture.ts   Spring2D, VelocityTracker, exponential decay, rubber band, snap targets
 src/engine/flip.ts      DOM-independent FLIP invert, evaluation and mid-flight retargeting
 src/engine/compare.ts   cubic-bezier evaluator, best-fit solver, curve comparison metrics
 src/engine/choreography.ts  staggered sequences and the RK4 coupled chain
 src/engine/urlState.ts  shareable studio state codec
 src/engine/a11y.ts      tablist navigation and attributes, flick directions, reduced-motion policy
-src/components/         DragThrowLab, FlipLayoutLab, CompareLab, ChoreographyLab, Slider
+src/components/         DragThrowLab, FlipLayoutLab, CompareLab, ChoreographyLab, ExportPanel, Slider
 src/App.tsx             studio UI and mode switcher
 src/styles/             design tokens and studio styles
 scripts/bench.ts        benchmark harness
@@ -366,7 +447,9 @@ tests/                  Vitest suites
 - [x] **Day 1**: closed-form spring engine, presets, telemetry inspector, CSS `linear()` / WAAPI export.
 - [x] **Day 2**: gesture-driven springs (drag, release velocity capture, momentum projection, rubber banding, snap targets) and interruptible shared-element FLIP layout transitions.
 - [x] **Day 3**: side-by-side comparison of presets with difference plots against cubic-bezier approximations, multi-spring choreography (staggered sequences), and a shareable URL state for any configuration.
-- [ ] **Day 4**: export to additional targets (keyframe CSS `@keyframes`, SwiftUI / Compose parameter mappings), broader accessibility checks, and a published demo.
+- [x] **Day 4**: export to CSS `@keyframes`, SwiftUI, Jetpack Compose and Motion, AA contrast in both themes, and a [published demo](https://motion-lab-pi-liard.vercel.app).
+
+All four days are complete.
 
 ## License
 
