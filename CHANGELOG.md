@@ -2,6 +2,23 @@
 
 All notable changes to motion-lab are documented here.
 
+## [0.4.0] - 2026-12-26
+
+### Added
+
+- CSS `@keyframes` exporter (`exportCssKeyframes`): adaptive stops within a tolerance measured on the emitted values, for `translateX`, `scale` or a registered custom property.
+- SwiftUI exporter (`exportSwiftUI`): `spring(duration:bounce:)` with Apple's bounce mapping in every damping regime, and `interpolatingSpring(mass:stiffness:damping:initialVelocity:)`.
+- Jetpack Compose exporter (`exportCompose`) with stiffness normalised to unit mass.
+- Motion exporter (`exportMotionJs`) for `motion/react`.
+- Live demo on Vercel, an SVG favicon, a page description and OpenGraph tags.
+- Vitest suites for the new exporters and for WCAG AA theme contrast.
+- Day 4 benchmark measurements in `scripts/bench.ts` and `docs/benchmarks.md`.
+
+### Changed
+
+- The Code export panel has six formats, arrow-key navigation, a metadata badge and a copy announcement. The Motion tab replaces the Spring config tab; `generateConfigSnippet` is still exported.
+- Muted text, the light accent and the light energy trace are adjusted to reach 4.5:1 contrast.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
