@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 import { cpus, platform, release } from "node:os";
 import { join } from "node:path";
 import { derive, evaluateSpring, stepSpringRK4, stepSpringSemiImplicit, type SpringParams } from "../src/engine/spring";
-import { generateLinearEasing } from "../src/engine/export";
+import { exportCompose, exportCssKeyframes, exportMotionJs, exportSwiftUI, generateLinearEasing } from "../src/engine/export";
 import { PRESETS } from "../src/engine/presets";
 import { Spring2D, VelocityTracker, projectDecay2D, rubberBand, selectSnapTarget } from "../src/engine/gesture";
 import { createFlip, evaluateFlip, retargetFlip } from "../src/engine/flip";
@@ -186,6 +186,37 @@ measure("URL state round trip (encode + decode)", 20_000, 200_000, (i) => {
   shared.stiffness = 100 + (i % 1000);
   return decodeStudioState(encodeStudioState(shared)).stiffness;
 });
+
+// 7. Day 4: multi-platform export
+log();
+log("## Day 4: CSS @keyframes across presets (tolerance 0.002, 480 Hz sampling)");
+log();
+log("Deviation is measured on the emitted, rounded keyframes. Generation time is the median of 101 runs.");
+log();
+log("| preset | ζ | duration (ms) | stops | max deviation | CSS size (bytes) | generation (ms) |");
+log("|---|---|---|---|---|---|---|");
+for (const pr of PRESETS) {
+  const times: number[] = [];
+  let e = exportCssKeyframes(pr.params);
+  for (let i = 0; i < 20; i++) e = exportCssKeyframes(pr.params); // warmup
+  for (let i = 0; i < 101; i++) {
+    const t0 = process.hrtime.bigint();
+    e = exportCssKeyframes(pr.params);
+    times.push(Number(process.hrtime.bigint() - t0) / 1e6);
+  }
+  times.sort((a, b) => a - b);
+  log(`| ${pr.name} | ${derive(pr.params).zeta.toFixed(3)} | ${e.durationMs} | ${e.stops.length} | ${e.maxError.toExponential(3)} | ${Buffer.byteLength(e.css)} | ${times[50]!.toFixed(3)} |`);
+}
+
+log();
+log("## Day 4: export throughput (cycling through all 8 presets)");
+log();
+log("| operation | ops/sec | ns/op |");
+log("|---|---|---|");
+measure("exportCssKeyframes", 200, 2_000, (i) => exportCssKeyframes(PRESETS[i % PRESETS.length]!.params).stops.length);
+measure("exportSwiftUI", 20_000, 200_000, (i) => exportSwiftUI(PRESETS[i % PRESETS.length]!.params).code.length);
+measure("exportCompose", 20_000, 200_000, (i) => exportCompose(PRESETS[i % PRESETS.length]!.params).code.length);
+measure("exportMotionJs", 20_000, 200_000, (i) => exportMotionJs(PRESETS[i % PRESETS.length]!.params).code.length);
 
 // 4. Bundle size
 log();
