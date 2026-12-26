@@ -11,17 +11,16 @@ import {
   type SpringState,
 } from "./engine/spring";
 import { PRESETS } from "./engine/presets";
-import { generateConfigSnippet, generateLinearEasing, generateWAAPISnippet } from "./engine/export";
 import { nextTabIndex, REDUCED_MOTION_NOTES, shouldAnimate, studioTabProps } from "./engine/a11y";
 import { decodeStudioState, encodeStudioState, STUDIO_TAB_IDS, type StudioTab, type Theme } from "./engine/urlState";
 import ChoreographyLab from "./components/ChoreographyLab";
 import CompareLab from "./components/CompareLab";
 import DragThrowLab from "./components/DragThrowLab";
+import ExportPanel from "./components/ExportPanel";
 import FlipLayoutLab from "./components/FlipLayoutLab";
 import Slider from "./components/Slider";
 
 type Mode = "physical" | "perceptual";
-type ExportTab = "css" | "waapi" | "config";
 
 const TAB_LABELS: Record<StudioTab, string> = {
   oscillator: "Oscillator",
@@ -79,8 +78,6 @@ export default function App() {
   const [impulse, setImpulse] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [target, setTarget] = useState(END);
-  const [tab, setTab] = useState<ExportTab>("css");
-  const [copied, setCopied] = useState(false);
 
   // Live physics state, integrated with RK4 so retargeting hands off the exact current state.
   const live = useRef<SpringState>({ x: START, v: 0 });
@@ -161,23 +158,6 @@ export default function App() {
     return { settle, over, duration, pts, initial };
   }, [params, impulse]);
 
-  const easing = useMemo(() => generateLinearEasing(params), [params]);
-  const snippet = useMemo(() => {
-    if (tab === "css") return `transition: transform ${easing.durationMs}ms ${easing.css};`;
-    if (tab === "waapi") return generateWAAPISnippet(params);
-    return generateConfigSnippet(params);
-  }, [tab, params, easing]);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(snippet);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
-    } catch {
-      setCopied(false);
-    }
-  };
-
   const share = async () => {
     const query = encodeStudioState({ tab: studio, theme, ...params, preset: presetId, compare, choreography });
     const { origin, pathname, hash } = window.location;
@@ -213,7 +193,7 @@ export default function App() {
     <div className="shell">
       <header className="topbar">
         <div className="brand">
-          <span className="eyebrow">motion-lab · v0.3.0 · springs, gestures, FLIP &amp; choreography</span>
+          <span className="eyebrow">motion-lab · v0.4.0 · springs, gestures, FLIP &amp; choreography</span>
           <h1>Spring physics <span>studio</span></h1>
         </div>
         <div className="topbar-actions">
@@ -287,25 +267,7 @@ export default function App() {
 
           <Inspector analysis={analysis} live={view} params={params} impulse={impulse} regime={derived.regime} regimeClass={regimeClass} />
 
-          <section className="panel" aria-label="Code export">
-            <div className="panel-head">
-              <span className="panel-title">Code export</span>
-              <div className="tabs" role="tablist">
-                {([["css", "CSS linear()"], ["waapi", "WAAPI"], ["config", "Spring config"]] as Array<[ExportTab, string]>).map(([id, label]) => (
-                  <button key={id} className="tab" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
-                ))}
-              </div>
-            </div>
-            <div className="panel-body">
-              <pre className="code">{snippet}</pre>
-              <div className="export-foot">
-                <span className="num">
-                  {easing.stopCount} stops · duration {easing.durationMs} ms · max error {easing.maxError.toExponential(2)}
-                </span>
-                <button className="btn" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
-              </div>
-            </div>
-          </section>
+          <ExportPanel params={params} impulse={impulse} />
         </div>
 
         <div className="col">
